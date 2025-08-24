@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# クリーンアップ処理を追加
+rm -f /tmp/.X99-lock
+rm -f /tmp/.X11-unix/X99
+
 # XDG_RUNTIME_DIRの作成
 mkdir -p ${XDG_RUNTIME_DIR}
 chmod 700 ${XDG_RUNTIME_DIR}
