@@ -91,4 +91,22 @@ fluxbox &
 x11vnc -display :99 -forever -nopw -shared &
 
 # OBS Studio
-obs
+obs --disable-shutdown-check &
+OBS_PID=$!
+
+# コンテナ停止時にきれいに落とす（Xvfb/fluxbox/x11vnc も片付け）
+cleanup() {
+  kill -TERM "$OBS_PID" 2>/dev/null || true
+  # OBS 終了待ち（最大20秒など好みで）
+  for i in {1..20}; do
+    kill -0 "$OBS_PID" 2>/dev/null || break
+    sleep 1
+  done
+  # バックグラウンドの補助プロセスも止める
+  pkill -TERM -f x11vnc 2>/dev/null || true
+  pkill -TERM -f fluxbox 2>/dev/null || true
+  pkill -TERM -f "Xvfb :99" 2>/dev/null || true
+}
+trap cleanup SIGTERM SIGINT
+
+wait "$OBS_PID"
