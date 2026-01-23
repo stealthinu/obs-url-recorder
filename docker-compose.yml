@@ -1,16 +1,94 @@
-version: '3'
+version: '3.8'
+
 services:
   obs:
     build: .
-    image: obs-url-recorder
+    image: obs-url-recorder-gpu
+    
+    # ========================================
+    # NVIDIA GPU サポート
+    # ========================================
+    # NOTE:
+    # - `deploy:` は docker compose（非Swarm）だと無視される環境があるため、
+    #   ローカル実行の確実性を上げるために `gpus:` を優先します。
+    # - AWS Batch では docker-compose を使わず、Job Definition で GPU を指定します。
+    #
+    # Docker Compose v2+: GPU を確実に渡す
+    gpus: all
+    
+    # 参考: Swarm / 一部実装では deploy.devices を使うケースもある
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1  # GPU数（allで全GPU）
+    #           capabilities: [gpu, video, compute, utility]
+    
+    # 代替方法（古いDocker/docker-compose用）
+    # runtime: nvidia
+    
     environment:
-      #- OBS_BROWSER_URL=https://www.youtube.com/shorts/9KaytlBoqM4
       - OBS_BROWSER_URL=https://obsproject.com/browser-source
-      # 解像度＆FPSをカスタマイズしたい場合は下記を編集してね☆
+      # 解像度＆FPS設定
       - SCREEN_WIDTH=1280
       - SCREEN_HEIGHT=720
       - SCREEN_FPS=30
+      - REC_FORMAT=mp4
+      # GPU モード: auto / gpu / cpu
+      # auto: GPUがあれば使用、なければCPUフォールバック
+      # gpu:  GPU必須（なければエラー）
+      # cpu:  GPUを無視してXvfb使用
+      - GPU_MODE=auto
+      # NVIDIA Container Runtime 環境変数
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+    
     ports:
-      - "5900:5900"  # VNCポート
+      - "5900:5900"  # VNC ポート
+      - "4455:4455"  # OBS WebSocket ポート
+    
     volumes:
-      - ./output:/home/obsuser/output 
+      - ./output:/home/obsuser/output
+    
+    # 共有メモリサイズ（ブラウザソース使用時に必要）
+    shm_size: 2gb
+    
+    # 特権モード（Xorg がデバイスにアクセスするため）
+    # セキュリティ上の理由で本番環境では避けるべきだが、
+    # headless GPU では必要な場合がある
+    privileged: true
+    
+    # または、より細かいデバイスアクセス設定
+    # devices:
+    #   - /dev/dri:/dev/dri
+    #   - /dev/nvidia0:/dev/nvidia0
+    #   - /dev/nvidiactl:/dev/nvidiactl
+    #   - /dev/nvidia-uvm:/dev/nvidia-uvm
+
+# ========================================
+# AWS Batch 用の設定例（参考）
+# ========================================
+# AWS Batch では docker-compose は使わないが、
+# Job Definition で以下を設定する:
+#
+# {
+#   "containerProperties": {
+#     "image": "your-ecr-repo/obs-url-recorder-gpu:latest",
+#     "resourceRequirements": [
+#       {"type": "GPU", "value": "1"},
+#       {"type": "VCPU", "value": "4"},
+#       {"type": "MEMORY", "value": "8192"}
+#     ],
+#     "environment": [
+#       {"name": "GPU_MODE", "value": "gpu"},
+#       {"name": "NVIDIA_DRIVER_CAPABILITIES", "value": "all"},
+#       {"name": "SCREEN_WIDTH", "value": "1920"},
+#       {"name": "SCREEN_HEIGHT", "value": "1080"}
+#     ],
+#     "linuxParameters": {
+#       "sharedMemorySize": 2048
+#     },
+#     "privileged": true
+#   }
+# }
